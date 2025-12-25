@@ -1,0 +1,152 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TopicCategory {
+  tech
+  school
+}
+
+enum RegionTag {
+  west
+  east
+  national
+}
+
+enum LessonStatus {
+  draft
+  published
+  failed
+}
+
+enum ClaimStatus {
+  verified
+  disputed
+  insufficient
+}
+
+enum TranscriptStatus {
+  ok
+  missing
+  failed
+}
+
+enum SourceType {
+  web
+  youtube
+}
+
+enum LessonBlockType {
+  text
+  prompt
+  checklist
+  youtube
+}
+
+enum ContentLanguage {
+  fr
+  en
+  ln
+  sw
+}
+
+model Topic {
+  id        String       @id @default(cuid())
+  name      String       @unique
+  category  TopicCategory
+  regionTag RegionTag    @default(national)
+  active    Boolean      @default(true)
+  lastRunAt DateTime?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  lessons Lesson[]
+}
+
+model SourceDocument {
+  id         String     @id @default(cuid())
+  topicId    String?
+  topic      Topic?     @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  type       SourceType @default(web)
+  url        String     @unique
+  title      String?
+  domain     String?
+  trustScore Int        @default(0)
+  retrievedAt DateTime  @default(now())
+
+  claims ClaimCitation[]
+}
+
+model Claim {
+  id            String      @id @default(cuid())
+  topicId       String?
+  topic         Topic?      @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  text          String
+  status        ClaimStatus @default(insufficient)
+  confidence    Float       @default(0)
+  correctionText String?
+  createdAt     DateTime    @default(now())
+
+  citations ClaimCitation[]
+}
+
+model ClaimCitation {
+  id        String         @id @default(cuid())
+  claimId   String
+  claim     Claim          @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  documentId String
+  document  SourceDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+}
+
+model Lesson {
+  id           String      @id @default(cuid())
+  topicId      String
+  topic        Topic       @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  slug         String      @unique
+  status       LessonStatus @default(draft)
+  qualityScore Float       @default(0)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  versions LessonVersion[]
+}
+
+model LessonVersion {
+  id        String          @id @default(cuid())
+  lessonId  String
+  lesson    Lesson          @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  language  ContentLanguage
+  title     String
+  summary   String
+  createdAt DateTime        @default(now())
+
+  blocks LessonBlock[]
+
+  @@unique([lessonId, language])
+}
+
+model LessonBlock {
+  id             String         @id @default(cuid())
+  lessonVersionId String
+  lessonVersion  LessonVersion  @relation(fields: [lessonVersionId], references: [id], onDelete: Cascade)
+  type           LessonBlockType
+  order          Int
+  data           Json
+
+  @@unique([lessonVersionId, order])
+}
+
+model CronRun {
+  id         String   @id @default(cuid())
+  startedAt  DateTime @default(now())
+  finishedAt DateTime?
+  ok         Boolean  @default(false)
+  message    String?
+  createdLessons Int  @default(0)
+  createdVersions Int @default(0)
+}
